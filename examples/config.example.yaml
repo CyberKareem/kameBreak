@@ -1,0 +1,84 @@
+# kameBreak example configuration
+# =================================
+# AUTHORIZED USE ONLY. This models a GENERIC multi-tenant "widgets" SaaS. The
+# base_url, tokens and ids below are invented placeholders — replace them with a
+# target you OWN or have EXPLICIT WRITTEN PERMISSION to test. No real host is
+# bundled anywhere in this repository.
+
+base_url: "https://widgets.example.test"   # placeholder — change to your authorized target
+
+# ---------------------------------------------------------------------------
+# Identities: each is a set of auth headers + a tenant (org) + a privilege level.
+# The engine replays every route as each identity to build the matrix.
+# privilege_level accepts an integer or one of: low | standard | admin.
+# ---------------------------------------------------------------------------
+identities:
+  - label: alpha_admin
+    auth:
+      Authorization: "Bearer REPLACE_WITH_ALPHA_ADMIN_TOKEN"
+    org_id: org_alpha
+    privilege_level: admin
+
+  - label: beta_admin            # a DIFFERENT tenant — the cross-tenant attacker
+    auth:
+      Authorization: "Bearer REPLACE_WITH_BETA_ADMIN_TOKEN"
+    org_id: org_beta
+    privilege_level: admin
+
+  - label: alpha_member          # same tenant as alpha_admin, but lower privilege
+    auth:
+      Authorization: "Bearer REPLACE_WITH_ALPHA_MEMBER_TOKEN"
+    org_id: org_alpha
+    privilege_level: standard
+
+# ---------------------------------------------------------------------------
+# Routes: the endpoints under test. `params` renders the path template; a value
+# may be shared (a scalar) or per-identity (a mapping of identity-label -> value).
+# `owner_identity` is the identity that legitimately owns the probed resource;
+# the engine renders the target URL from the owner's params, then replays it as
+# every other identity.
+# ---------------------------------------------------------------------------
+routes:
+  # === CVE-2026-59979-style sibling routes ================================
+  # Pattern (described generically): two SIBLING endpoints live under the same
+  # resource tree. One path enforces an org/tenant permission check; the SIBLING
+  # path is AUTHENTICATION-ONLY and looks records up by a request-supplied id
+  # WITHOUT filtering by organisation/tenant. kameBreak flags the auth-only
+  # sibling because a different-tenant identity gets a success-like body for a
+  # resource it does not own.
+
+  # (a) Guarded sibling — SHOULD enforce tenant ownership. Used as a control:
+  #     the different-tenant identity is expected to be denied here, so this
+  #     route should NOT be flagged.
+  - method: GET
+    path: "/api/orgs/{org_id}/reports/{report_id}"
+    params:
+      org_id: org_alpha            # shared value: the owner's org
+      report_id: rpt_alpha_88      # the owner's resource id
+    owner_identity: alpha_admin
+
+  # (b) Auth-only sibling — the CVE-2026-59979 shape. Same resource tree, but
+  #     the lookup is by id alone. If beta_admin (a DIFFERENT tenant) receives a
+  #     success-like body here, that is the horizontal / cross-tenant gap.
+  - method: GET
+    path: "/api/orgs/{org_id}/widgets/{widget_id}"
+    params:
+      org_id: org_alpha
+      widget_id: wdg_alpha_1001
+    owner_identity: alpha_admin
+
+  # === Vertical / privilege-escalation example ============================
+  # This route is supposed to require admin. `min_privilege: admin` declares that
+  # intent. If a standard identity (alpha_member) gets a success-like response,
+  # kameBreak flags a vertical gap. `params` here uses the per-identity mapping
+  # form: each identity's own org. Only the owner's value renders the probed URL,
+  # but the mapping shows how per-identity params are expressed.
+  - method: GET
+    path: "/api/orgs/{org_id}/settings"
+    params:
+      org_id:
+        alpha_admin: org_alpha
+        beta_admin: org_beta
+        alpha_member: org_alpha
+    owner_identity: alpha_admin
+    min_privilege: admin

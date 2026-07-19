@@ -1,0 +1,4 @@
+# Test / development dependencies (installs runtime deps too).
+-r requirements.txt
+pytest>=7.0
+Flask>=2.0

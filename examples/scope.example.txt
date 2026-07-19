@@ -1,0 +1,8 @@
+# kameBreak scope allowlist — one host per line.
+# Only hosts listed here may be tested. The host of the config's base_url must
+# match an entry here (or you must pass --ack with the explicit acknowledgement
+# phrase). Blank lines and lines starting with '#' are ignored.
+#
+# Replace the placeholder below with a host you OWN or have EXPLICIT WRITTEN
+# PERMISSION to test.
+widgets.example.test
